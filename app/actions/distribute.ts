@@ -73,7 +73,7 @@ export async function distributeAction(
       .filter((r: any) => r.worker_id === s.worker_id)
       .map((r: any) => ({
         location_id: r.location_id,
-        date: new Date(r.date).toISOString().split('T')[0],
+        date: r.date.toISODate(),
       })),
   }))
 

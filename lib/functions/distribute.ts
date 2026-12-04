@@ -73,7 +73,7 @@ function computeScore(
   else if (days !== null && days <= 7) score += Math.max(0, 300 - days * 40)
 
   const dist = haversine(employee.lat, employee.lng, location.lat, location.lng)
-  score += Math.max(0, 200 - Math.round(dist * 10))
+  if (Number.isFinite(dist)) score += Math.max(0, 200 - Math.round(dist * 10))
 
   return score
 }
@@ -95,6 +95,8 @@ export function distribute(
     constraints: {},
     variables: {},
     ints: {},
+    timeout: 5000,
+    options: {nodeSelection: 'hybrid'},
   }
 
   employees.forEach((emp, ei) => {
@@ -121,7 +123,7 @@ export function distribute(
 
   const result: any = solver.Solve(model)
 
-  if (!result.feasible) return []
+  if (!result.feasible || !result.isIntegral) return []
 
   const remainingMap = new Map(locations.map(l => [l.location_id, l.value]))
   employees.forEach((emp, ei) => {
