@@ -10,6 +10,9 @@ import {auth} from '@/lib/auth'
 import {headers} from 'next/headers'
 import {isDemo} from '@/lib/demo'
 
+const escapeHtml = (value: string) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
 export async function POST(req: NextRequest) {
   const body = await req.json()
   let selectedDays: Day[] = body?.selectedDays?.filter(Boolean) || []
@@ -125,16 +128,20 @@ export async function POST(req: NextRequest) {
       const possibilityText =
         change.newValue === '+/-' ? 'может с ограничем' : 'не может'
       locationsChangesTexts.push(
-        `⚠️ ${change.location}, ${workerName} **${possibilityText}** ${
-          formattedDate
-        } (${weekday})${change.comment ? `, ${change.comment}` : ''}`,
+        escapeHtml(`⚠️ ${change.location}, ${workerName} `) +
+          `<b>${possibilityText}</b>` +
+          escapeHtml(
+            ` ${formattedDate} (${weekday})${
+              change.comment ? `, ${change.comment}` : ''
+            }`,
+          ),
       )
     }
   })
 
-  const text = `[${workerName}](tg://user?id=${telegramId})${randomMessage}\n\n${changesTexts.join(
-    '\n',
-  )}`
+  const text = `<a href="tg://user?id=${telegramId}">${escapeHtml(
+    workerName,
+  )}</a>${escapeHtml(randomMessage)}\n\n${escapeHtml(changesTexts.join('\n'))}`
   const locationsTexts = locationsChangesTexts.join('\n')
 
   const botToken = process.env.BOT_TOKEN
@@ -175,37 +182,57 @@ export async function POST(req: NextRequest) {
 
   const errors: string[] = []
 
-  const telegramPromises = [
+  const sendTelegram = (body: Record<string, unknown>, errorText: string) =>
     fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    })
+      .then(async res => {
+        if (!res.ok) {
+          console.error('Telegram sendMessage', res.status, await res.text())
+          errors.push(errorText)
+        }
+      })
+      .catch(e => {
+        console.error('Telegram sendMessage', e)
+        errors.push(errorText)
+      })
+
+  const telegramPromises = [
+    sendTelegram(
+      {
         chat_id: telegramId,
         text: `Успешно ✅\n\n${changesTexts.join('\n')}`,
-      }),
-    }).catch(() => errors.push('отправка личного сообщения')),
-    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+      },
+      'отправка личного сообщения',
+    ),
+    sendTelegram(
+      {
         chat_id,
         message_thread_id,
         text,
-        parse_mode: 'Markdown',
+        parse_mode: 'HTML',
         disable_notification: true,
-      }),
-    }).catch(() => errors.push('отправка сообщения в группу')),
-    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        chat_id: process.env.ADMINS_CHAT_ID,
-        message_thread_id: process.env.ADMINS_THREAD_ID,
-        parse_mode: 'Markdown',
-        text: locationsTexts,
-      }),
-    }).catch(() => errors.push('отправка сообщения админам')),
+      },
+      'отправка сообщения в группу',
+    ),
   ]
+
+  if (locationsTexts) {
+    telegramPromises.push(
+      sendTelegram(
+        {
+          chat_id: process.env.ADMINS_CHAT_ID,
+          message_thread_id: process.env.ADMINS_THREAD_ID,
+          parse_mode: 'HTML',
+          text: locationsTexts,
+        },
+        'отправка сообщения админам',
+      ),
+    )
+  }
 
   await Promise.all(telegramPromises)
 

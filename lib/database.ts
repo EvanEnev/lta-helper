@@ -1,7 +1,9 @@
 import {Pool, types} from 'pg'
-import {DateTime, Interval} from 'luxon'
+import {DateTime, Interval, Settings} from 'luxon'
 import {isDemo} from './demo'
 import {demoDb} from './demo/db'
+
+Settings.defaultZone = 'Europe/Moscow'
 
 types.setTypeParser(1082, (val: string) =>
   DateTime.fromISO(val, {zone: 'Europe/Moscow'}),
@@ -30,6 +32,7 @@ const db = isDemo
       host: process.env.DATABASE_URL,
       port: parseInt(process.env.DATABASE_PORT!),
       database: process.env.DATABASE_NAME,
+      options: '-c timezone=Europe/Moscow',
     })
 
 export default db

@@ -8,6 +8,9 @@ import {SidebarProvider} from '@/components/ui/sidebar'
 import AppSidebar from '@/src/components/global/header/AppSidebar'
 import {Toaster} from '@/components/ui/toast'
 import {usePathname} from 'next/navigation'
+import {Settings} from 'luxon'
+
+Settings.defaultZone = 'Europe/Moscow'
 
 export default function Providers({children}: {children: React.ReactNode}) {
   const path = usePathname()
