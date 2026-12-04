@@ -109,13 +109,26 @@ export default function SummaryPage({
     setPreset(id)
   }
 
-  const changeColumns = (ids: string[]) => {
-    const ordered = COLUMNS.map(c => c.id).filter(id => ids.includes(id))
-
-    writeStorage('summaryColumns', JSON.stringify(ordered))
+  const saveColumns = (ids: string[]) => {
+    writeStorage('summaryColumns', JSON.stringify(ids))
     writeStorage('summaryPreset', 'custom')
-    setCustomColumns(ordered)
+    setCustomColumns(ids)
     setPreset('custom')
+  }
+
+  const changeColumns = (ids: string[]) =>
+    saveColumns([
+      ...columnIds.filter(id => ids.includes(id)),
+      ...COLUMNS.map(c => c.id).filter(
+        id => ids.includes(id) && !columnIds.includes(id),
+      ),
+    ])
+
+  const moveColumn = (from: string, to: string) => {
+    const next = columnIds.filter(id => id !== from)
+
+    next.splice(columnIds.indexOf(to), 0, from)
+    saveColumns(next)
   }
 
   const [selectedRanks, setSelectedRanks] = useState<string[]>(() =>
@@ -323,6 +336,7 @@ export default function SummaryPage({
           totals={view.totals}
           sort={sort}
           onSort={toggleSort}
+          onMove={moveColumn}
           isLoading={isLoading}
         />
       ) : (

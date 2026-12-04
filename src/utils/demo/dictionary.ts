@@ -540,6 +540,8 @@ export const parts: Record<string, string> = {
   'Считает БД: начисления + бонусы + штрафы + баланс − внешние выплаты':
     'Calculated by the DB: accruals + bonuses + fines + balance − external payments',
   Остаток: 'Balance',
+  'Входящий остаток': 'Opening balance',
+  'Исходящий остаток': 'Closing balance',
   'Баланс сотрудника (раньше «Остаток» в Сводной)':
     'Employee balance (formerly “Balance” in Summary)',
   'Остаток (ведомость)': 'Balance (payroll)',

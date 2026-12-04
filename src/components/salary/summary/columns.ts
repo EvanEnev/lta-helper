@@ -84,7 +84,7 @@ const RAW_COLUMNS: Omit<ColumnDef, 'sums'>[] = [
   },
   {
     id: 'sum',
-    title: 'Итог',
+    title: 'Исходящий остаток',
     hint: 'Считает БД: начисления + бонусы + штрафы + баланс − внешние выплаты',
     group: 'Итоги',
     fields: ['sum'],
@@ -92,7 +92,7 @@ const RAW_COLUMNS: Omit<ColumnDef, 'sums'>[] = [
 
   {
     id: 'balance',
-    title: 'Остаток',
+    title: 'Входящий остаток',
     hint: 'Баланс сотрудника (раньше «Остаток» в Сводной)',
     group: 'Выплаты и остаток',
     fields: ['balance'],
@@ -157,9 +157,9 @@ export const PRESETS: Record<
     title: 'Выплаты',
     hint: 'Бывшая «Сводная»: выплаты, самозанятость, итог',
     columns: [
+      'balance',
       'value_games',
       'overwork',
-      'balance',
       'total_work',
       'bonuses',
       'fines',
