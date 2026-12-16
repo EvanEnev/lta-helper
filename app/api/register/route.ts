@@ -1,4 +1,5 @@
 import db from '@/lib/database'
+import jwt from 'jsonwebtoken'
 import {NextRequest, NextResponse} from 'next/server'
 import capitalize from '@/lib/functions/capitalize'
 import {GoogleSpreadsheetRow} from 'google-spreadsheet'
@@ -72,14 +73,22 @@ export async function POST(req: NextRequest) {
 
   if (!curators.some(c => c.id === invitedBy)) return fail('Куратор не найден')
 
-  const accounts = await auth.api.listUserAccounts({headers: requestHeaders})
-  const telegram = accounts.find(account => account.providerId === 'telegram')
+  const {rows: accounts} = await db.query<{idToken: string | null}>(
+    `select "idToken" from auth.account
+     where "userId" = $1 and "providerId" = 'telegram'
+     order by "updatedAt" desc limit 1`,
+    [session.userId],
+  )
 
-  if (!telegram) return fail('Привяжите Telegram')
+  if (!accounts.length) return fail('Привяжите Telegram')
 
-  const telegramId = /^\d+$/.test(telegram.accountId)
-    ? Number(telegram.accountId)
-    : null
+  const token = jwt.decode(accounts[0].idToken || '')
+  const telegramId =
+    token && typeof token === 'object' ? Number(token.id) : NaN
+
+  if (!Number.isSafeInteger(telegramId) || telegramId <= 0) {
+    return fail('Перепривяжите Telegram')
+  }
 
   const rank = await findRank(name)
 
