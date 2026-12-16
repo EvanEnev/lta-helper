@@ -1,4 +1,4 @@
-const VERSION = 'v3'
+const VERSION = 'v4'
 const STATIC_CACHE = `lta-static-${VERSION}`
 const RUNTIME_CACHE = `lta-runtime-${VERSION}`
 const PAGES_CACHE = `lta-pages-${VERSION}`
@@ -9,6 +9,7 @@ const RUNTIME_LIMIT = 120
 const PAGES_LIMIT = 40
 const WARM_FRESH_MS = 60 * 1000
 const ASSETS_PER_PAGE = 80
+const NAVIGATE_TIMEOUT_MS = 8000
 
 const PRECACHE = [OFFLINE_URL, ICON, '/web-app-manifest-512x512.png']
 const NO_CACHE_PATHS = ['/login', '/register', OFFLINE_URL]
@@ -49,7 +50,7 @@ self.addEventListener('activate', event => {
       )
 
       if (self.registration.navigationPreload) {
-        await self.registration.navigationPreload.enable()
+        await self.registration.navigationPreload.disable()
       }
 
       await self.clients.claim()
@@ -166,12 +167,29 @@ async function matchPage(request) {
   )
 }
 
+function report(message, page, details) {
+  return fetch('/api/sendError', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      error: {
+        message: `[sw ${VERSION}] ${message}`,
+        stack: JSON.stringify({ua: navigator.userAgent, ...details}, null, 2),
+      },
+      page,
+      server: false,
+    }),
+  }).catch(() => {})
+}
+
 async function navigate(event) {
   const {request} = event
+  const started = Date.now()
 
   try {
-    const preload = await event.preloadResponse
-    const response = preload || (await fetch(request))
+    const response = await fetch(request, {
+      signal: AbortSignal.timeout(NAVIGATE_TIMEOUT_MS),
+    })
 
     staleServed.delete(request.url)
 
@@ -182,8 +200,24 @@ async function navigate(event) {
     }
 
     return response
-  } catch {
+  } catch (error) {
     const cached = await matchPage(request)
+
+    event.waitUntil(
+      report(
+        error && error.name === 'TimeoutError'
+          ? 'Таймаут открытия страницы'
+          : 'Ошибка открытия страницы',
+        request.url,
+        {
+          name: error && error.name,
+          message: error && error.message,
+          ms: Date.now() - started,
+          online: navigator.onLine,
+          cached: Boolean(cached),
+        },
+      ),
+    )
 
     if (cached) {
       staleServed.set(request.url, Date.now())
