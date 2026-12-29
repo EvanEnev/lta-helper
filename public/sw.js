@@ -1,4 +1,4 @@
-const VERSION = 'v4'
+const VERSION = 'v5'
 const STATIC_CACHE = `lta-static-${VERSION}`
 const RUNTIME_CACHE = `lta-runtime-${VERSION}`
 const PAGES_CACHE = `lta-pages-${VERSION}`
@@ -14,6 +14,7 @@ const NAVIGATE_TIMEOUT_MS = 8000
 const PRECACHE = [OFFLINE_URL, ICON, '/web-app-manifest-512x512.png']
 const NO_CACHE_PATHS = ['/login', '/register', OFFLINE_URL]
 const USER_KEY = '/__lta-user'
+const REPORT_KEY = '/__lta-report'
 
 const staleServed = new Map()
 
@@ -167,28 +168,82 @@ async function matchPage(request) {
   )
 }
 
-function report(message, page, details) {
-  return fetch('/api/sendError', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      error: {
-        message: `[sw ${VERSION}] ${message}`,
-        stack: JSON.stringify({ua: navigator.userAgent, ...details}, null, 2),
-      },
-      page,
-      server: false,
-    }),
-  }).catch(() => {})
+async function sendReport(body) {
+  try {
+    const response = await fetch('/api/sendError', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body,
+    })
+
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+async function report(message, page, details) {
+  const body = JSON.stringify({
+    error: {
+      message: `[sw ${VERSION}] ${message}`,
+      stack: JSON.stringify(
+        {ua: navigator.userAgent, at: new Date().toISOString(), ...details},
+        null,
+        2,
+      ),
+    },
+    page,
+    server: false,
+  })
+
+  if (await sendReport(body)) return
+
+  const meta = await caches.open(META_CACHE)
+
+  await meta.put(REPORT_KEY, new Response(body))
+}
+
+async function flushReport() {
+  const meta = await caches.open(META_CACHE)
+  const saved = await meta.match(REPORT_KEY)
+
+  if (saved && (await sendReport(await saved.text()))) {
+    await meta.delete(REPORT_KEY)
+  }
+}
+
+async function fetchPage(request, timeout) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timer =
+    timeout &&
+    setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeout)
+
+  try {
+    return await fetch(request, {signal: controller.signal})
+  } catch (error) {
+    if (timedOut) throw new DOMException('Нет ответа', 'TimeoutError')
+
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function navigate(event) {
   const {request} = event
   const started = Date.now()
+  const cached = await matchPage(request).catch(() => undefined)
+  const timeout = cached ? NAVIGATE_TIMEOUT_MS : 0
 
   try {
-    const response = await fetch(request, {
-      signal: AbortSignal.timeout(NAVIGATE_TIMEOUT_MS),
+    const response = await fetchPage(request, timeout).catch(error => {
+      if (error.name === 'TimeoutError') throw error
+
+      return fetchPage(request, timeout)
     })
 
     staleServed.delete(request.url)
@@ -199,24 +254,28 @@ async function navigate(event) {
       )
     }
 
+    event.waitUntil(flushReport().catch(() => {}))
+
     return response
   } catch (error) {
-    const cached = await matchPage(request)
+    const ms = Date.now() - started
+    const title =
+      error.name === 'TimeoutError'
+        ? 'Таймаут открытия страницы'
+        : 'Ошибка открытия страницы'
 
     event.waitUntil(
       report(
-        error && error.name === 'TimeoutError'
-          ? 'Таймаут открытия страницы'
-          : 'Ошибка открытия страницы',
-        request.url,
+        `${title}: ${error.name} ${error.message}, ${ms} мс, копия: ${cached ? 'да' : 'нет'}`,
+        request.url.split('#')[0],
         {
-          name: error && error.name,
-          message: error && error.message,
-          ms: Date.now() - started,
+          name: error.name,
+          message: error.message,
+          ms,
           online: navigator.onLine,
           cached: Boolean(cached),
         },
-      ),
+      ).catch(() => {}),
     )
 
     if (cached) {
