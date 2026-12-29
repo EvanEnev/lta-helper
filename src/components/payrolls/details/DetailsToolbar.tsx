@@ -174,7 +174,7 @@ export default function DetailsToolbar(props: DetailsToolbarProps) {
             <span>
               Остаток:{' '}
               <span className="text-success font-medium tabular-nums">
-                {separateNumber(figures.toTake)}
+                {separateNumber(figures.balance)}
               </span>
             </span>
           </div>
