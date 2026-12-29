@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   if (cashLocationId) locationId = cashLocationId
 
   const locationResult = await db.query(
-    'select get_location($1::int) as location',
+    'select functions.get_location($1::int) as location',
     [locationId],
   )
   const location: LTLocation = locationResult.rows[0]?.location || {}
